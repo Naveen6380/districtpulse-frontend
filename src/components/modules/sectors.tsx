@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Activity, CloudRain, Sprout, CalendarCheck } from "lucide-react";
 import {
   PageHeader,
@@ -14,7 +14,7 @@ import { LmsReferencePanel } from "./lms-reference";
 import { Button } from "@/components/ui/button";
 import { useMapData, useWeather, useAgriculture, useLeave } from "@/lib/queries";
 import { useDistrict } from "@/lib/district";
-import { get, USE_MOCK_API } from "@/services/api/client";
+import { get, post, USE_MOCK_API } from "@/services/api/client";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import type { Incident } from "@/types";
 import "leaflet/dist/leaflet.css";
@@ -22,7 +22,15 @@ import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
 export function MapPage() {
+  const routeSearch=useSearch({strict:false}) as {incident?:string};
+  const [selected,setSelected]=useState<string|undefined>();
+  const [focusVersion,setFocusVersion]=useState(0);
+  const qc=useQueryClient();
+  const lookup=useMutation({mutationFn:(id:string)=>post(`/incidents/${id}/location/resolve`),onSuccess:()=>qc.invalidateQueries()});
+  const focus=(incident:Incident)=>{setSelected(incident.id);setFocusVersion(v=>v+1);if(!incident.location.resolved&&!USE_MOCK_API&&!lookup.isPending)lookup.mutate(incident.id);};
+  const focusId=selected??routeSearch.incident;
   const { district } = useDistrict();
+  useEffect(()=>setSelected(undefined),[routeSearch.incident,district?.id]);
   const query = useMapData();
   const [search, setSearch] = useState("");
   const [priority, setPriority] = useState("all");
@@ -30,7 +38,7 @@ export function MapPage() {
     <>
       <PageHeader
         title="Map Intelligence"
-        description={`${district?.name ?? "Selected district"} · Verified incident coordinates only. Pan and zoom to explore.`}
+        description={`${district?.name ?? "Selected district"} · Exact spots, landmark references and approximate areas are labelled separately.`}
       />
       <FilterBar>
         <SearchInput value={search} onChange={setSearch} />
@@ -55,30 +63,33 @@ export function MapPage() {
           return (
             <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
               <SectionCard title="Incident locations">
-                <DistrictMap incidents={rows} />
+                <DistrictMap incidents={rows} focusId={focusId} focusVersion={focusVersion} />
+                {lookup.isPending&&<p role="status">Finding the reported place on the map…</p>}
+                {lookup.error&&<p role="alert">{lookup.error.message}</p>}
+                {focusId&&!rows.some(i=>i.id===focusId&&i.location.resolved)&&<p role="status" className="mt-2 text-sm">The selected incident has no mapped location or is hidden by the current district/filters.</p>}
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Map attribution: OpenStreetMap contributors. Locations are not geocoded or guessed
-                  automatically.
+                  Map / geocoding attribution: OpenStreetMap contributors · Photon. Suggested points require officer verification. Area markers are not exact incident spots.
                 </p>
               </SectionCard>
               <SectionCard
-                title={`Unresolved locations (${rows.filter((i) => !i.location.resolved).length})`}
+                title={`Incident spots (${rows.length})`}
               >
                 <ul className="max-h-[520px] divide-y overflow-auto">
                   {rows
-                    .filter((i) => !i.location.resolved)
                     .map((i) => (
                       <li key={i.id} className="py-3">
-                        <Link
-                          to="/incidents/$incidentId"
-                          params={{ incidentId: i.id }}
-                          className="text-sm font-medium hover:underline"
+                        <button
+                          type="button"
+                          onClick={()=>focus(i)}
+                          aria-pressed={focusId===i.id}
+                          className="text-left text-sm font-medium hover:underline"
                         >
                           {i.title}
-                        </Link>
+                        </button>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {i.location.name} · {i.priority}
+                          {i.location.name} · {i.location.resolved ? `${i.location.precision??"exact"} / ${i.location.verification??"verified"}` : "Needs location confirmation"}
                         </p>
+                        {i.location.resolved&&<Button size="sm" variant="outline" className="mt-2" onClick={()=>focus(i)}>Show this spot</Button>}
                       </li>
                     ))}
                 </ul>
@@ -91,7 +102,7 @@ export function MapPage() {
     </>
   );
 }
-function DistrictMap({ incidents }: { incidents: Incident[] }) {
+function DistrictMap({ incidents, focusId, focusVersion }: { incidents: Incident[]; focusId?: string | undefined; focusVersion?:number }) {
   const { districtId, district } = useDistrict();
   const latitude = district?.geography?.latitude;
   const longitude = district?.geography?.longitude;
@@ -121,6 +132,7 @@ function DistrictMap({ incidents }: { incidents: Incident[] }) {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(map);
       const cluster = L.markerClusterGroup();
+      let focusedMarker:import("leaflet").Marker|undefined;
       incidents
         .filter(
           (i) =>
@@ -131,18 +143,20 @@ function DistrictMap({ incidents }: { incidents: Incident[] }) {
         .forEach((i) => {
           const point: [number, number] = [i.location.lat!, i.location.lng!];
           const text = document.createElement("span");
-          text.textContent = `${i.title} — ${i.priority}`;
-          cluster.addLayer(
-            L.marker(point, {
+          text.textContent = `${i.title} — ${i.location.name} · ${i.location.precision??"exact"} / ${i.location.verification??"verified"}`;
+          const marker=L.marker(point, {
+              title:i.title,
+              alt:`${i.location.name} — ${i.location.precision??"exact"}`,
               icon: L.divIcon({
                 className: "",
-                html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#1e40af;border:2px solid white"></span>',
+                html: `<span style="display:block;width:14px;height:14px;border-radius:50%;background:${i.location.verification==="suggested"?"#d97706":"#1e40af"};border:2px ${i.location.precision==="area"?"dashed":"solid"} white"></span>`,
                 iconSize: [14, 14],
               }),
-            }).bindPopup(text),
-          );
+            }).bindPopup(text);
+          cluster.addLayer(marker);if(i.id===focusId)focusedMarker=marker;
         });
       cluster.addTo(map);
+      if(focusedMarker){map.setView(focusedMarker.getLatLng(),incidents.find(i=>i.id===focusId)?.location.precision==="area"?12:16);cluster.zoomToShowLayer(focusedMarker,()=>focusedMarker?.openPopup());}
     })();
     return () => {
       cancelled = true;
@@ -151,7 +165,7 @@ function DistrictMap({ incidents }: { incidents: Incident[] }) {
       map?.remove();
       activeMap.current = null;
     };
-  }, [incidents, districtId, latitude, longitude, zoom]);
+  }, [incidents, focusId, focusVersion, districtId, latitude, longitude, zoom]);
   if (latitude === undefined || longitude === undefined)
     return <EmptyState title="District map location is not configured" />;
   return (

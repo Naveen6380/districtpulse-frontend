@@ -38,7 +38,7 @@ export class ApiError extends Error {
 
 api.interceptors.response.use(
   (res) => res,
-  (error: AxiosError<{ message?: string }>) => {
+  (error: AxiosError<{ message?: string; detail?: string }>) => {
     if (axios.isCancel(error)) return Promise.reject(error);
     const status = error.response?.status;
     const token = getToken();
@@ -46,7 +46,10 @@ api.interceptors.response.use(
       clearSession();
     // Never log request config here: it may contain auth headers.
     return Promise.reject(
-      new ApiError(error.response?.data?.message ?? error.message ?? "Request failed", status),
+      new ApiError(
+        (typeof error.response?.data?.message === "string" && error.response.data.message.trim()) ||
+        (typeof error.response?.data?.detail === "string" && error.response.data.detail.trim()) ||
+        (status === 400 ? "The request was not accepted. Check the entered details and try again." : error.message) || "Request failed", status),
     );
   },
 );

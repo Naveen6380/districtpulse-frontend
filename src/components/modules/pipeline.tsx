@@ -41,24 +41,25 @@ export function PipelineControls() {
   });
   const upload = useMutation({
     mutationFn: async () => {
-      if (!file) throw new Error("Select a document");
       const data = new FormData();
-      data.set("file", file);
+      if (file) data.set("file", file);
       data.set("title", title);
       data.set("source", source);
       data.set("sourceUrl", url);
       data.set("publishedAt", new Date(date).toISOString());
       data.set("authorised", "true");
       return (
-        await api.post<{ pipeline: { id: string } }>("/news/import", data, {
+        await api.post<{ status?: string; message?: string; pipeline?: { id: string } }>("/news/import", data, {
           headers: { "Content-Type": "multipart/form-data" },
+          timeout: 60000,
         })
       ).data;
     },
     onSuccess: (r) => {
-      setJob(r.pipeline.id);
+      if (r.pipeline) setJob(r.pipeline.id);
       setOpen(false);
-      toast.success("Article imported and queued for processing");
+      toast.success(r.message ?? "Article imported and queued for processing");
+      setFile(null);
       void qc.invalidateQueries();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -99,7 +100,7 @@ export function PipelineControls() {
         )}
       </div>
       {status.data?.districts && <p className="text-sm text-muted-foreground" role="status">
-        Districts collected: {status.data.districts.filter((d) => d.collectionStatus === "completed").length} / 38
+        {status.data.districts.some(d=>d.collectionStatus === "not_requested") ? `Districts in analysis: ${status.data.districts.length}` : `Districts collected: ${status.data.districts.filter(d=>d.collectionStatus === "completed").length} / 38`}
         {" · "}Articles analysed: {status.data.districts.reduce((sum, d) => sum + (d.processed ?? 0), 0)}
       </p>}
       {status.data?.message && <p className="text-sm text-muted-foreground">{status.data.message}</p>}
@@ -108,8 +109,8 @@ export function PipelineControls() {
           <DialogHeader>
             <DialogTitle>Import authorised newspaper content</DialogTitle>
             <DialogDescription>
-              Text/CSV/XLSX, text PDF, or newspaper images with server OCR configured. Only import
-              content you have permission to process.
+              Paste a public article URL to read its main content. Optionally upload a file instead.
+              Only import content you have permission to process.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -119,6 +120,7 @@ export function PipelineControls() {
               upload.mutate();
             }}
           >
+            {upload.error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{upload.error.message}</p>}
             <Label>
               Title
               <Input
@@ -150,18 +152,23 @@ export function PipelineControls() {
                 onChange={(e) => setDate(e.target.value)}
               />
             </Label>
+            <Label htmlFor="article-file">Article file (optional)</Label>
             <Input
+              id="article-file"
               type="file"
               aria-label="Article file"
-              required
               accept=".txt,.csv,.xlsx,.pdf,.png,.jpg,.jpeg"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
             <p className="text-xs text-muted-foreground">
+              No file: read the URL. With a file: use its content and keep the URL as the source link.
+              Text, CSV, XLSX and text PDFs are supported; images need server OCR.
+            </p>
+            <p className="text-xs text-muted-foreground">
               By importing, you confirm this content is authorised for processing. Maximum 10MB;
               publication within 30 days.
             </p>
-            <Button disabled={upload.isPending}>Import & process</Button>
+            <Button disabled={upload.isPending}>{upload.isPending ? "Reading article…" : "Import & process"}</Button>
           </form>
         </DialogContent>
       </Dialog>

@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { get, post, USE_MOCK_API } from "@/services/api/client";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MapPinOff, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,7 +19,6 @@ import {
   DemoBadge,
   IncidentStatusBadge,
   PriorityBadge,
-  UnresolvedBadge,
   VerificationBadge,
 } from "@/components/dp/badges";
 import { DataTable, type Column } from "@/components/dp/data-table";
@@ -102,8 +103,8 @@ function IncidentsPage() {
         title="Incidents"
         description="Every incident extracted from news and field reports, with severity, verification status and the number of independent sources."
       />
-      <QueryView query={q} empty={<IncidentEmptyState />}>
-        {(rows) => <IncidentRegister rows={rows} />}
+      <QueryView query={q} empty={<><IncidentEmptyState /><IncidentRegister key={district?.id} rows={[]} /></>}>
+        {(rows) => <IncidentRegister key={district?.id} rows={rows} />}
       </QueryView>
     </div>
   );
@@ -120,10 +121,12 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
   const sel = (key: keyof IncidentSearch) => (v: string) =>
     set({ [key]: v === "all" ? undefined : v });
 
-  const taluks = useMemo(
-    () => [...new Set(rows.filter((r) => r.location.resolved).map((r) => r.location.taluk))].sort(),
-    [rows],
-  );
+  const { districtId } = useDistrict();
+  const qc = useQueryClient();
+  const directory = useQuery({queryKey:["taluks",districtId],queryFn:()=>get<{taluks:string[]}>(`/districts/${districtId}/taluks`),enabled:!USE_MOCK_API});
+  const taluks = directory.data?.taluks ?? [];
+  useEffect(()=>{if(directory.data&&search.taluk&&search.taluk!==UNRESOLVED&&!directory.data.taluks.includes(search.taluk))set({taluk:undefined});},[districtId,directory.data,search.taluk]);
+  const resolve = useMutation({mutationFn:()=>post<{checked:number;located:number}>(`/districts/${districtId}/locations/resolve`),onSuccess:()=>qc.invalidateQueries({queryKey:["incidents",districtId]})});
   const hasUnresolved = rows.some((r) => !r.location.resolved);
 
   const filtered = useMemo(() => {
@@ -141,7 +144,7 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
       if (
         search.taluk === UNRESOLVED
           ? i.location.resolved
-          : search.taluk && (!i.location.resolved || i.location.taluk !== search.taluk)
+          : search.taluk && i.location.taluk !== search.taluk
       )
         return false;
       const day = istDay(i.reportedDate);
@@ -198,17 +201,17 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
       cell: (i) =>
         i.location.resolved ? (
           <div className="text-sm">
-            <p>{i.location.name}</p>
-            <p className="text-xs text-muted-foreground">{i.location.taluk} taluk</p>
+            <Link to="/map" search={{ incident: i.id }} className="text-teal hover:underline">{i.location.name}</Link>
+            <p className="text-xs text-muted-foreground">{i.location.taluk === "Unresolved" ? "Taluk not identified" : `${i.location.taluk} taluk`} · {i.location.precision ?? "area"} · {i.location.verification ?? "suggested"}</p>
           </div>
         ) : (
           <div className="space-y-1">
-            <UnresolvedBadge />
+            <p className="text-sm font-medium">{i.location.name === "Location not stated in report" ? "Place not stated in source" : i.location.name}</p>
             <p
               className="max-w-[180px] truncate text-xs text-muted-foreground"
               title={i.location.name}
             >
-              As reported: {i.location.name}
+              Map point pending confirmation{i.location.taluk !== "Unresolved" && ` · ${i.location.taluk} taluk`}
             </p>
           </div>
         ),
@@ -294,6 +297,8 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
           ) : undefined
         }
       >
+        {!USE_MOCK_API && <div className="mb-3 flex flex-wrap items-center gap-3"><Button variant="outline" disabled={resolve.isPending} onClick={()=>resolve.mutate()}>{resolve.isPending?"Finding reported locations…":"Find reported locations"}</Button><span className="text-xs text-muted-foreground">Uses source district, taluk and reported place. Officers can correct suggested points.</span>{resolve.data&&<span role="status" className="text-xs">Checked {resolve.data.checked}; mapped {resolve.data.located}. Run again for the next group.</span>}{resolve.error&&<span role="alert">{resolve.error.message}</span>}</div>}
+        {directory.isError&&<p role="alert" className="mb-2 text-sm text-destructive">Taluk directory could not load. Check that the updated backend is running.</p>}
         <FilterBar>
           <SearchInput
             value={search.q ?? ""}
@@ -391,7 +396,7 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
               {unresolved.length}
             </span>
           }
-          description="The source text did not identify a place precisely enough. These are not mapped or assigned to a taluk until an officer confirms the location."
+          description="A reported taluk can be known even when coordinates are missing. Find reported locations or review the sources and confirm a point."
         >
           <ul className="divide-y">
             {unresolved.map((i) => (
@@ -419,3 +424,4 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
     </div>
   );
 }
+

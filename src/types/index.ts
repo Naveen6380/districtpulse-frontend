@@ -41,6 +41,13 @@ export interface District {
 }
 
 export interface GeoLocation {
+  precision?: "exact" | "landmark" | "area";
+  verification?: "suggested" | "verified";
+  status?: string;
+  message?: string;
+  sourceUrl?: string;
+  providerUrl?: string;
+  evidence?: { articleId: string; name: string; url: string }[];
   name: string;
   taluk: string;
   /** Sample coordinates for demonstration records only. Absent = unresolved. */
@@ -90,6 +97,9 @@ export interface Incident {
 export type ProcessingStatus = "processed" | "duplicate" | "pending" | "failed";
 
 export interface NewsArticle {
+  excerpt?: string;
+  taluk?: string;
+  assessment?: {mode:string;provisional:boolean;reviewRequired?:boolean;evidence?:string;reason?:string};
   id: string;
   headline: string;
   source: string;

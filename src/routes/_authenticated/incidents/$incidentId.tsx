@@ -1,3 +1,5 @@
+import { AssessmentEditor } from "@/components/modules/assessment-editor";
+import { IncidentLocationPanel } from "@/components/modules/incident-location";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -205,37 +207,9 @@ function IncidentDetailPage() {
         </div>
 
         <div className="space-y-5">
-          <SectionCard title="Location">
-            {i.location.resolved ? (
-              <dl className="grid grid-cols-2 gap-3">
-                <Field label="Place">{i.location.name}</Field>
-                <Field label="Taluk">{i.location.taluk}</Field>
-                <Field label="Coordinates">
-                  <span className="font-mono text-xs">
-                    {i.location.lat?.toFixed(3)}, {i.location.lng?.toFixed(3)}
-                  </span>
-                </Field>
-                <Field label="Map">
-                  <Link
-                    to="/map"
-                    className="inline-flex items-center gap-1 text-teal hover:underline"
-                  >
-                    <MapPin className="size-3.5" /> View on map
-                  </Link>
-                </Field>
-              </dl>
-            ) : (
-              <div className="space-y-2">
-                <UnresolvedBadge />
-                <p className="text-sm">As reported: “{i.location.name}”</p>
-                <p className="text-xs text-muted-foreground">
-                  The source did not name a precise place, so this incident is not plotted on the
-                  map. Confirm the location before assigning field teams.
-                </p>
-              </div>
-            )}
-          </SectionCard>
+          <IncidentLocationPanel key={`${i.id}:${i.location.lat}:${i.location.lng}:${i.location.status}`} incident={i} />
 
+          <SectionCard title="Category and priority review"><AssessmentEditor id={i.id} kind="incident" category={i.category} priority={i.priority}/></SectionCard>
           <VerificationPanel incident={i} />
           <AssignmentPanel incident={i} />
           <LinkedActions incident={i} />
