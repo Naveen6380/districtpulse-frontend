@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquare, Mic, MicOff, X, Volume2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,9 @@ function readableReply(text: string) {
 export function DistrictAssistant() {
   const { districtId } = useDistrict();
   const [open, setOpen] = useState(false);
-  return <Assistant key={districtId} open={open} setOpen={setOpen} />;
+  const [ready,setReady]=useState(false);
+  useEffect(()=>setReady(true),[]);
+  return ready?createPortal(<Assistant key={districtId} open={open} setOpen={setOpen} />,document.body):null;
 }
 function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean) => void }) {
   const { districtId, district, districts, setDistrictId } = useDistrict();
@@ -511,7 +514,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
     window.speechSynthesis.speak(utterance);
   }
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-3 left-3 right-3 z-[1200] sm:bottom-5 sm:left-auto sm:right-5">
       {!open ? (
         <Button className="shadow-lg" onClick={() => setOpen(true)}>
           <MessageSquare className="mr-2 size-4" />
@@ -521,9 +524,9 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
         <section
           role="dialog"
           aria-label="District assistant"
-          className="flex max-h-[85vh] w-[min(460px,calc(100vw-40px))] flex-col rounded-xl border bg-card shadow-xl"
+          className="flex h-[min(680px,calc(100dvh-32px))] min-h-0 w-full flex-col overflow-hidden rounded-xl border bg-card shadow-xl [overflow-wrap:anywhere] sm:w-[460px]"
         >
-          <header className="flex items-center justify-between border-b p-3">
+          <header className="flex shrink-0 items-center justify-between border-b p-3">
             <div>
               <h2 className="font-semibold">DistrictPulse Assistant</h2>
               <p className="text-xs text-muted-foreground">
@@ -551,7 +554,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
               <X className="size-4" />
             </Button>
           </header>
-          <details className="border-b p-3">
+          <details className="max-h-[30dvh] shrink-0 overflow-auto border-b p-3">
             <summary className="cursor-pointer text-sm font-medium">Chat and voice settings</summary>
             <div className="mt-3 flex max-h-52 flex-wrap gap-2 overflow-auto">
             {voiceEngine === "server" && (
@@ -658,7 +661,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
             </div>
           </details>
           {lead && (
-            <div className="border-b px-3 py-2">
+            <div className="shrink-0 border-b px-3 py-2">
               <select aria-label="Chat source" className="w-full rounded border bg-background p-2 text-sm"
                 value={importId} onChange={(e) => { setImportId(e.target.value); setScope(e.target.value ? "imports" : "both"); }}>
                 <option value="">Ask about DistrictPulse or choose an imported link</option>
@@ -669,7 +672,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
               {importId && <p className="mt-1 text-xs text-muted-foreground">Answers use this source’s saved content. Ask a specific question below.</p>}
             </div>
           )}
-          <div className="min-h-28 flex-1 space-y-4 overflow-auto p-3" aria-live="polite">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 [overflow-wrap:anywhere]" aria-live="polite">
             {!messages.length && (
               <>
                 <p className="text-sm text-muted-foreground">
@@ -711,7 +714,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
                     {n}
                   </p>
                 ))}
-                {m.answer.sources
+                {!!m.answer.sources.length&&<details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Supporting sources ({m.answer.sources.length})</summary><div className="mt-2 space-y-2">{m.answer.sources
                   .filter((s, index, all) => all.findIndex((other) => other.id === s.id) === index)
                   .map((s) => (
                     <details className="rounded border p-2 text-xs" key={s.id}>
@@ -726,7 +729,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
                       </a>
                       <p className="mt-1 whitespace-pre-wrap">{readableReply(s.quote ?? s.text)}</p>
                     </details>
-                  ))}
+                  ))}</div></details>}
               </article>
             ))}
           </div>
@@ -777,7 +780,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
             </div>
           )}
           <form
-            className="space-y-2 border-t p-3"
+            className="shrink-0 space-y-2 border-t p-3"
             onSubmit={(e) => {
               e.preventDefault();
               void send();
@@ -790,7 +793,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask a question or say a command…"
             />
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant={listening ? "destructive" : "outline"}

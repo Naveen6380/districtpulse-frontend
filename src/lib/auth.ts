@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { redirect } from "@tanstack/react-router";
-import type { Role } from "@/types";
+import type { Role,User } from "@/types";
 import { authService } from "@/services/auth.service";
 import { clearSession, getSession, setSession, subscribeSession } from "@/services/auth/session";
 
@@ -29,6 +29,10 @@ export async function logout() {
 export function canAccess(role: Role | undefined, roles?: Role[]) {
   if (!roles) return true;
   return !!role && roles.includes(role);
+}
+
+export function canReviewIncident(user:User|undefined,departmentId:string){
+  return user?.role==="administrator"||(user?.role==="department_officer"&&!!user.departmentId&&user.departmentId===departmentId);
 }
 
 /** beforeLoad helper: hides a page from roles that do not use it (UI convenience, not security). */

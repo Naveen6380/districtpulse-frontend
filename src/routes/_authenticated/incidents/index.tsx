@@ -26,6 +26,7 @@ import { QueryView } from "@/components/dp/states";
 import { IncidentEmptyState } from "@/components/modules/incident-empty";
 import { useDepartments, useIncidents } from "@/lib/queries";
 import { useDistrict } from "@/lib/district";
+import { useSession } from "@/lib/auth";
 import { categoryOptions } from "@/lib/category";
 import {
   fmtDateTime,
@@ -111,6 +112,8 @@ function IncidentsPage() {
 }
 
 function IncidentRegister({ rows }: { rows: Incident[] }) {
+  const session=useSession();
+  const canBatchLookup=session?.user.role==="collector"||session?.user.role==="administrator";
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/incidents/" });
   const { data: depts = [] } = useDepartments();
@@ -297,7 +300,7 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
           ) : undefined
         }
       >
-        {!USE_MOCK_API && <div className="mb-3 flex flex-wrap items-center gap-3"><Button variant="outline" disabled={resolve.isPending} onClick={()=>resolve.mutate()}>{resolve.isPending?"Finding reported locations…":"Find reported locations"}</Button><span className="text-xs text-muted-foreground">Uses source district, taluk and reported place. Officers can correct suggested points.</span>{resolve.data&&<span role="status" className="text-xs">Checked {resolve.data.checked}; mapped {resolve.data.located}. Run again for the next group.</span>}{resolve.error&&<span role="alert">{resolve.error.message}</span>}</div>}
+        {!USE_MOCK_API && canBatchLookup && <div className="mb-3 flex flex-wrap items-center gap-3"><Button variant="outline" disabled={resolve.isPending} onClick={()=>resolve.mutate()}>{resolve.isPending?"Finding reported locations…":"Find reported locations"}</Button><span className="text-xs text-muted-foreground">Uses source district, taluk and reported place. Officers can correct suggested points.</span>{resolve.data&&<span role="status" className="text-xs">Checked {resolve.data.checked}; mapped {resolve.data.located}. Run again for the next group.</span>}{resolve.error&&<span role="alert">{resolve.error.message}</span>}</div>}
         {directory.isError&&<p role="alert" className="mb-2 text-sm text-destructive">Taluk directory could not load. Check that the updated backend is running.</p>}
         <FilterBar>
           <SearchInput
@@ -424,4 +427,5 @@ function IncidentRegister({ rows }: { rows: Incident[] }) {
     </div>
   );
 }
+
 

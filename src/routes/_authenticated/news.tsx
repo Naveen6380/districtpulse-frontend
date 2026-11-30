@@ -274,10 +274,14 @@ function VolumeChart({ articles }: { articles: NewsArticle[] }) {
   );
 }
 
+// Temporarily hidden at the user's request. Enable these only when requested again.
+const SHOW_NEWS_TALUKS = false;
+const SHOW_NEWS_PERIOD_FILTER = false;
+
 function ArticlesTable({ articles }: { articles: NewsArticle[] }) {
   const today=useNewsToday();
   const {districtId}=useDistrict();const [taluk,setTaluk]=useState("all");
-  const directory=useQuery({queryKey:["taluks",districtId],queryFn:()=>get<{taluks:string[];sourceUrl:string;checkedAt:string;note?:string}>(`/districts/${districtId}/taluks`),enabled:!USE_MOCK_API});
+  const directory=useQuery({queryKey:["taluks",districtId],queryFn:()=>get<{taluks:string[];sourceUrl:string;checkedAt:string;note?:string}>(`/districts/${districtId}/taluks`),enabled:SHOW_NEWS_TALUKS&&!USE_MOCK_API});
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/news" });
   const [source, setSource] = useState<string>("all");
@@ -292,7 +296,7 @@ function ArticlesTable({ articles }: { articles: NewsArticle[] }) {
     return articles.filter(
       (a) =>
         (search.period !== "today" || istDay(a.publishedDate) === today) &&
-        (taluk==="all" || a.taluk===taluk) &&
+        (!SHOW_NEWS_TALUKS || taluk==="all" || a.taluk===taluk) &&
         (!term ||
           a.headline.toLowerCase().includes(term) ||
           a.source.toLowerCase().includes(term) ||
@@ -305,7 +309,7 @@ function ArticlesTable({ articles }: { articles: NewsArticle[] }) {
   }, [articles, q, source, category, priority, unresolvedOnly,search.period,today,taluk]);
   const unresolvedCount = articles.filter((a) => !a.location.resolved).length;
   const filtered =
-    taluk !== "all" ||
+    (SHOW_NEWS_TALUKS && taluk !== "all") ||
     search.period === "today" ||
     q ||
     source !== "all" ||
@@ -331,7 +335,7 @@ function ArticlesTable({ articles }: { articles: NewsArticle[] }) {
           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={a.aiSummary}>
             {a.aiSummary ? `AI: ${a.aiSummary}` : ""}
           </p>
-          {a.assessment?.provisional&&<p className="mt-1 text-xs text-amber-700" title={a.assessment.reason}>Preliminary · {a.assessment.reviewRequired?"officer review needed":"rule-based assessment"}</p>}
+          {a.assessment?.provisional&&<p className={`mt-1 text-xs ${a.assessment.reviewRequired?"text-amber-700":"text-muted-foreground"}`} title={a.assessment.reason}>{a.assessment.reviewRequired?"Classification needs review":"Automatically classified · rules"}</p>}
           <AssessmentEditor id={a.id} category={a.category} priority={a.priority}/>
         </div>
       ),
@@ -416,8 +420,8 @@ function ArticlesTable({ articles }: { articles: NewsArticle[] }) {
       }
     >
       <FilterBar>
-        <FilterSelect label="Taluk" value={taluk} onChange={setTaluk} allLabel="All taluks" options={(directory.data?.taluks??[]).map(t=>({value:t,label:t}))}/>
-        <FilterSelect label="Publication period" value={search.period??"all"} allLabel="Last 30 days" options={[{value:"today",label:"Published today (IST)"}]} onChange={(value)=>void navigate({search:p=>({...p,period:value==="today"?"today":undefined}),replace:true})}/>
+        {SHOW_NEWS_TALUKS&&<FilterSelect label="Taluk" value={taluk} onChange={setTaluk} allLabel="All taluks" options={(directory.data?.taluks??[]).map(t=>({value:t,label:t}))}/>}
+        {SHOW_NEWS_PERIOD_FILTER&&<FilterSelect label="Publication period" value={search.period??"all"} allLabel="Last 30 days" options={[{value:"today",label:"Published today (IST)"}]} onChange={(value)=>void navigate({search:p=>({...p,period:value==="today"?"today":undefined}),replace:true})}/>}
         <SearchInput
           value={q}
           onChange={(v) =>
@@ -464,9 +468,9 @@ function ArticlesTable({ articles }: { articles: NewsArticle[] }) {
       </FilterBar>
       {search.period==="today"&&<p className="mb-3 text-sm text-muted-foreground">Published on {today} in India. This counts collected articles, not all news published on the internet. Collection/sync time is separate.</p>}
       {search.period==="today"&&rows.length===0&&<p role="status" className="mb-3 text-sm">No collected articles match today's publication date and current filters.</p>}
-      {directory.data&&<details className="mb-3 text-xs text-muted-foreground"><summary className="cursor-pointer">District taluk directory · {directory.data.taluks.length} taluks</summary><p className="mt-2">{directory.data.taluks.join(" · ")}</p><a href={directory.data.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">Official reference · checked {directory.data.checkedAt}</a><p>{directory.data.note}</p></details>}      <DataTable
+      {SHOW_NEWS_TALUKS&&directory.data&&<details className="mb-3 text-xs text-muted-foreground"><summary className="cursor-pointer">District taluk directory · {directory.data.taluks.length} taluks</summary><p className="mt-2">{directory.data.taluks.join(" · ")}</p><a href={directory.data.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">Official reference · checked {directory.data.checkedAt}</a><p>{directory.data.note}</p></details>}      <DataTable
         rows={rows}
-        columns={columns}
+        columns={columns.filter(column=>SHOW_NEWS_TALUKS||column.key!=="taluk")}
         rowKey={(a) => a.id}
         pageSize={12}
         initialSort={{ key: "date", dir: "desc" }}

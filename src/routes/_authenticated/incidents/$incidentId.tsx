@@ -47,7 +47,7 @@ import {
   useIncident,
   useSetVerification,
 } from "@/lib/queries";
-import { canAccess, useSession } from "@/lib/auth";
+import { canAccess, canReviewIncident, useSession } from "@/lib/auth";
 import { fmtDate, fmtDateTime, isOverdue } from "@/lib/format";
 import type { Incident, VerificationStatus } from "@/types";
 
@@ -209,7 +209,7 @@ function IncidentDetailPage() {
         <div className="space-y-5">
           <IncidentLocationPanel key={`${i.id}:${i.location.lat}:${i.location.lng}:${i.location.status}`} incident={i} />
 
-          <SectionCard title="Category and priority review"><AssessmentEditor id={i.id} kind="incident" category={i.category} priority={i.priority}/></SectionCard>
+          <SectionCard title="Category and priority review" description="The assigned department officer reviews classification. All changes are recorded in history."><AssessmentEditor id={i.id} kind="incident" category={i.category} priority={i.priority} departmentId={i.departmentId}/></SectionCard>
           <VerificationPanel incident={i} />
           <AssignmentPanel incident={i} />
           <LinkedActions incident={i} />
@@ -262,7 +262,7 @@ const VERIFY_OPTIONS: {
 
 function VerificationPanel({ incident }: { incident: Incident }) {
   const session = useSession();
-  const canEdit = canAccess(session?.user.role, ["collector", "administrator"]);
+  const canEdit = canReviewIncident(session?.user,incident.departmentId);
   const [note, setNote] = useState("");
   const setVer = useSetVerification();
   const [pending, setPending] = useState<VerificationStatus | null>(null);
@@ -327,7 +327,7 @@ function VerificationPanel({ incident }: { incident: Incident }) {
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Only the Collector's office or administrators can change verification.
+          The assigned department officer verifies this incident. Updates are visible in status history.
         </p>
       )}
     </SectionCard>

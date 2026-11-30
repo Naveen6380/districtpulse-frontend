@@ -106,11 +106,13 @@ export function DistrictSelector() {
 
 function SyncIndicator() {
   const { data } = useSources();
+  const session=useSession();
   const last = data
     ?.map((s) => s.lastSync)
     .filter(Boolean)
     .sort()
     .at(-1);
+  if(session?.user.role==="department_officer")return null;
   return (
     <div
       className="hidden items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground xl:flex"

@@ -206,8 +206,10 @@ export const useAddComment = () => {
   });
 };
 
-export const useSources = () =>
-  useQuery({ queryKey: ["sources"], queryFn: () => sourceService.list() });
+export const useSources = () => {
+  const session=useSession();
+  return useQuery({ queryKey: ["sources",session?.user.id], queryFn: () => sourceService.list(), enabled:session?.user.role==="collector"||session?.user.role==="administrator" });
+};
 export const useSyncLogs = (id: string | null) =>
   useQuery({
     queryKey: ["syncLogs", id],

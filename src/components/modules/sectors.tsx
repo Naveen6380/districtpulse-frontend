@@ -180,7 +180,7 @@ function DistrictMap({ incidents, focusId, focusVersion }: { incidents: Incident
       </Button>
       <div
         ref={container}
-        className="h-[500px] rounded-lg bg-muted"
+        className="relative isolate z-0 h-[500px] rounded-lg bg-muted"
         aria-label="District incident map"
       />
     </>
