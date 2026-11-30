@@ -63,6 +63,7 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
     queryFn: () => workspaceService.voiceCapabilities(districtId),
     retry: false,
   });
+  useEffect(()=>{if(voiceCapabilities.data?.serverTranscription===false&&speechRecognition()){setVoiceEngine("browser");setVoiceStatus("Browser speech selected. Tap the microphone and speak again.");}},[voiceCapabilities.data?.serverTranscription]);
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [microphoneId, setMicrophoneId] = useState(
     () => window.sessionStorage.getItem("dp.microphone") ?? "",
@@ -429,8 +430,10 @@ function Assistant({ open, setOpen }: { open: boolean; setOpen: (value: boolean)
             if (handsFree) await send(result.transcript);
           } catch (e) {
             if (mounted.current) {
-              setError(e instanceof Error ? e.message : "Transcription failed");
-              setVoiceStatus("");
+              const message=e instanceof Error?e.message:"Transcription failed";
+              if(/quota|not configured|provider.*unavailable/i.test(message)&&speechRecognition()){
+                setVoiceEngine("browser");setError("");setVoiceStatus("Server speech is unavailable. Browser speech selected — tap the microphone and repeat your command.");
+              }else{setError(message);setVoiceStatus("");}
             }
           } finally {
             if (mounted.current) setBusy(false);

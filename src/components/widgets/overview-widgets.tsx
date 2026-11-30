@@ -81,7 +81,7 @@ export function KpiGrid({ kpis }: { kpis: KpiSummary }) {
         icon={CloudRain}
         tone="teal"
         to="/weather"
-        hint={kpis.weatherAlertsAvailable === false ? "Source not connected" : "Active warnings"}
+        hint={kpis.weatherAlertsAvailable === false ? "Official alert feed not connected" : "Active warnings"}
       />
       <KpiCard
         label="Pending actions"
@@ -441,3 +441,4 @@ export function SourceHealthPanel({ health }: { health: SourceHealth }) {
     </div>
   );
 }
+

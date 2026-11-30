@@ -116,6 +116,7 @@ function DistrictMap({ incidents, focusId, focusVersion }: { incidents: Incident
     if (latitude === undefined || longitude === undefined) return;
     let cancelled = false;
     let map: import("leaflet").Map | undefined;
+    let cluster: import("leaflet").MarkerClusterGroup | undefined;
     (async () => {
       const leaflet = await import("leaflet");
       // The plugin extends Leaflet's mutable default export, not the ES-module namespace.
@@ -126,12 +127,15 @@ function DistrictMap({ incidents, focusId, focusVersion }: { incidents: Incident
       map = L.map(container.current, {
         center: previous?.center ?? [latitude, longitude],
         zoom: previous?.zoom ?? zoom,
+        zoomAnimation: false,
+        fadeAnimation: false,
+        markerZoomAnimation: false,
       });
       activeMap.current = map;
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(map);
-      const cluster = L.markerClusterGroup();
+      cluster = L.markerClusterGroup({animate:false,animateAddingMarkers:false});
       let focusedMarker:import("leaflet").Marker|undefined;
       incidents
         .filter(
@@ -153,15 +157,19 @@ function DistrictMap({ incidents, focusId, focusVersion }: { incidents: Incident
                 iconSize: [14, 14],
               }),
             }).bindPopup(text);
-          cluster.addLayer(marker);if(i.id===focusId)focusedMarker=marker;
+          if(i.id===focusId)focusedMarker=marker;else cluster!.addLayer(marker);
         });
       cluster.addTo(map);
-      if(focusedMarker){map.setView(focusedMarker.getLatLng(),incidents.find(i=>i.id===focusId)?.location.precision==="area"?12:16);cluster.zoomToShowLayer(focusedMarker,()=>focusedMarker?.openPopup());}
+      if(focusedMarker&&!cancelled){focusedMarker.addTo(map);map.setView(focusedMarker.getLatLng(),incidents.find(i=>i.id===focusId)?.location.precision==="area"?12:16,{animate:false});focusedMarker.openPopup();}
     })();
     return () => {
       cancelled = true;
       if (map)
         view.current = { district: districtId, center: map.getCenter(), zoom: map.getZoom() };
+      map?.stop();
+      map?.closePopup();
+      cluster?.clearLayers();
+      map?.off();
       map?.remove();
       activeMap.current = null;
     };
